@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>認識頂溪站生活圈｜校訂課程互動地圖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<style>
+  :root{
+    --blue:#1a73e8; --blue-dark:#174ea6; --ink:#202124; --muted:#5f6368;
+    --line:#dadce0; --bg:#f1f3f4; --amber:#fbbc04; --red:#ea4335; --green:#34a853;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:'Noto Sans TC',system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+  button{font-family:inherit;cursor:pointer}
+
+  /* ===== 版面 ===== */
+  .app{display:flex;flex-direction:column;height:100%}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);z-index:1001}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .brand-icon{width:44px;height:44px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:22px;flex:none}
+  .brand h1{margin:0;font-size:clamp(18px,2.2vw,28px);font-weight:900;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand p{margin:0;font-size:13px;color:var(--muted)}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn:hover{background:#f8f9fa}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.primary:hover{background:var(--blue-dark)}
+  .btn.active{background:#e8f0fe;border-color:#aecbfa;color:var(--blue-dark)}
+  .main{flex:1;display:flex;min-height:0}
+
+  /* ===== 左側清單 ===== */
+  aside{width:300px;flex:none;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:1000}
+  aside h2{margin:0;padding:14px 16px 8px;font-size:17px;font-weight:900}
+  .list{overflow-y:auto;padding:0 10px 12px;display:flex;flex-direction:column;gap:6px}
+  .item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:#fff;border-radius:14px;padding:8px 10px;font-size:16px}
+  .item:hover{background:#f1f3f4}
+  .item.on{background:#e8f0fe;border-color:#aecbfa}
+  .item .dot{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:16px;flex:none}
+  .item b{display:block;font-weight:900;font-size:17px}
+  .item small{display:block;color:var(--muted);font-size:12.5px}
+  .item .num{margin-left:auto;color:#9aa0a6;font-weight:900;font-size:13px}
+  .tip{margin:auto 12px 12px;padding:10px 12px;border-radius:12px;background:#fef7e0;color:#7a5900;font-size:13.5px;line-height:1.6}
+
+  /* ===== 地圖 ===== */
+  .stage{flex:1;position:relative;min-width:0}
+  #map,#gframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #gframe{display:none;background:#e5e3df}
+  .leaflet-container{font-family:inherit;background:#e5e3df}
+  .leaflet-control-zoom a{width:46px!important;height:46px!important;line-height:46px!important;font-size:24px!important}
+  .leaflet-control-attribution{font-size:11px}
+  .float-search{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:900;background:#fff;border-radius:999px;box-shadow:0 2px 6px rgba(60,64,67,.3);padding:9px 18px;font-weight:700;font-size:15px;color:var(--ink);display:flex;gap:8px;align-items:center;pointer-events:none;white-space:nowrap}
+
+  /* Google Maps 風格白色氣泡 */
+  .pin{background:none;border:0}
+  .bubble{position:absolute;left:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;transition:transform .15s}
+  .bubble .pill{display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:3px 12px 3px 3px;box-shadow:0 2px 6px rgba(60,64,67,.35);white-space:nowrap;border:2px solid #fff}
+  .bubble .ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px}
+  .bubble .nm{font-weight:900;font-size:15px;color:var(--ink)}
+  .bubble .tail{width:12px;height:12px;background:#fff;transform:rotate(45deg);margin-top:-7px;box-shadow:2px 2px 3px rgba(60,64,67,.25)}
+  .bubble:hover{transform:translateX(-50%) scale(1.08)}
+  .bubble.on .pill{border-color:var(--blue)}
+  .leaflet-marker-icon.pin-on{z-index:9999!important}
+
+  /* ===== 彈窗 ===== */
+  .modal{position:fixed;inset:0;background:rgba(32,33,36,.6);z-index:2000;display:none;align-items:center;justify-content:center;padding:18px}
+  .modal.show{display:flex}
+  .card{background:#fff;border-radius:22px;width:min(1280px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .card-head{display:flex;align-items:center;gap:14px;padding:14px 18px;color:#fff}
+  .card-head .hic{width:50px;height:50px;border-radius:14px;background:#fff;display:grid;place-items:center;font-size:24px;flex:none}
+  .card-head h3{margin:0;font-size:clamp(22px,2.4vw,32px);font-weight:900}
+  .card-head .cat{display:inline-block;background:rgba(255,255,255,.25);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+  .card-head .sp{margin-left:auto;display:flex;gap:8px}
+  .hbtn{border:0;border-radius:999px;padding:9px 16px;font-weight:900;font-size:15px;display:inline-flex;gap:6px;align-items:center}
+  .hbtn.say{background:var(--amber);color:#3c2a00}
+  .hbtn.x{background:rgba(255,255,255,.22);color:#fff;width:44px;height:44px;justify-content:center;padding:0;font-size:20px}
+  .hbtn.x:hover{background:var(--red)}
+  .card-body{overflow-y:auto;padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px;background:#f8f9fa}
+  .media{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .media.one{grid-template-columns:1fr}
+  .pane{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+  .pane-t{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-weight:900;font-size:16px}
+  .pane-t span.badge{font-size:12px;font-weight:700;color:var(--muted)}
+  .frame{position:relative;aspect-ratio:4/3;background:#202124}
+  .media.one .frame{aspect-ratio:16/7}
+  .frame img,.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+  .credit{font-size:11.5px;color:var(--muted);padding:6px 12px;line-height:1.5}
+  .credit a{color:var(--muted)}
+  .info{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+  .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .box h4{margin:0 0 6px;font-size:17px;font-weight:900;display:flex;gap:8px;align-items:center}
+  .box p{margin:0;font-size:clamp(16px,1.35vw,19px);line-height:1.75}
+  .box.safe{background:#fef7e0;border-color:#feefc3}
+  .box.think{background:#e6f4ea;border-color:#ceead6}
+  .addr{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-top:10px}
+
+  /* ===== 老師設定 ===== */
+  .tcard{width:min(760px,100%)}
+  .tcard .card-head{background:#fbbc04;color:#3c2a00}
+  .field{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .field b{display:block;margin-bottom:6px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin:6px 0 3px}
+  .field input,.field textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px}
+  .field textarea{min-height:64px;resize:vertical}
+  .tfoot{display:flex;justify-content:space-between;gap:8px;padding:12px 18px;border-top:1px solid var(--line);background:#fff}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#202124;color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;z-index:3000;display:none}
+
+  /* ===== 手機/平板 ===== */
+  @media (max-width:900px){
+    .main{flex-direction:column-reverse}
+    aside{width:100%;border-right:0;border-top:1px solid var(--line)}
+    aside h2,.tip{display:none}
+    .list{flex-direction:row;overflow-x:auto;padding:8px}
+    .item{width:auto;flex:none}
+    .item .num,.item small{display:none}
+    .media,.info{grid-template-columns:1fr}
+    .brand p,.btn .lbl{display:none}
+    .float-search{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-icon"><i class="fa-solid fa-map-location-dot"></i></div>
+      <div>
+        <h1>認識頂溪站生活圈</h1>
+        <p>校訂課程互動地圖｜新北市永和區</p>
+      </div>
+    </div>
+    <div class="tools">
+      <button class="btn active" id="mode-map" onclick="setMode('map')"><i class="fa-solid fa-map-pin"></i><span class="lbl">生活圈地圖</span></button>
+      <button class="btn" id="mode-google" onclick="setMode('google')"><i class="fa-brands fa-google"></i><span class="lbl">Google 地圖</span></button>
+      <button class="btn" onclick="fitAll()"><i class="fa-solid fa-expand"></i><span class="lbl">全覽</span></button>
+      <button class="btn" onclick="toggleFull()"><i class="fa-solid fa-display"></i><span class="lbl">全螢幕</span></button>
+      <button class="btn" onclick="openTeacher()" title="老師可替換照片與說明"><i class="fa-solid fa-chalkboard-user"></i><span class="lbl">老師設定</span></button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <h2><i class="fa-solid fa-compass" style="color:var(--amber)"></i> 頂溪生活圈 11 個地點</h2>
+      <div class="list" id="list"></div>
+      <div class="tip">
+        <b><i class="fa-solid fa-hand-pointer"></i> 操作小技巧</b><br>
+        • 滑鼠滾輪、雙指或右下角 ＋／－ 可拉遠拉近<br>
+        • 按住地圖拖曳可以移動<br>
+        • 點氣泡就能看實景照片和 360° 街景
+      </div>
+    </aside>
+
+    <div class="stage">
+      <div id="map"></div>
+      <iframe id="gframe" title="Google 地圖" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <div class="float-search" id="float-search"><i class="fa-solid fa-magnifying-glass" style="color:var(--muted)"></i> 點一個地點，認識我們的生活圈！</div>
+    </div>
+  </div>
+</div>
+
+<!-- 地點彈窗 -->
+<div class="modal" id="detail" onclick="if(event.target===this)closeDetail()">
+  <div class="card">
+    <div class="card-head" id="d-head">
+      <div class="hic" id="d-ic"></div>
+      <div>
+        <span class="cat" id="d-cat"></span>
+        <h3 id="d-title"></h3>
+      </div>
+      <div class="sp">
+        <button class="hbtn say" onclick="speakPlace()"><i class="fa-solid fa-volume-high"></i>念給我聽</button>
+        <button class="hbtn x" onclick="closeDetail()" aria-label="關閉"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="media" id="d-media">
+        <div class="pane" id="d-photo-pane">
+          <div class="pane-t"><span><i class="fa-solid fa-camera" style="color:var(--blue)"></i> 實景照片</span><span class="badge">點照片可放大</span></div>
+          <div class="frame"><img id="d-photo" alt="" referrerpolicy="no-referrer" onclick="window.open(this.src,'_blank')" style="cursor:zoom-in"></div>
+          <div class="credit" id="d-credit"></div>
+        </div>
+        <div class="pane">
+          <div class="pane-t"><span><i class="fa-solid fa-street-view" style="color:var(--green)"></i> 360° 街景（可拖曳環顧四周）</span><span class="badge">Google 街景</span></div>
+          <div class="frame"><iframe id="d-sv" title="Google 街景" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>
+        </div>
+      </div>
+      <div class="info">
+        <div class="box">
+          <h4><i class="fa-solid fa-circle-info" style="color:var(--blue)"></i> 認識這個地方</h4>
+          <p id="d-desc"></p>
+          <div class="addr"><i class="fa-solid fa-location-dot" style="color:var(--red)"></i><span id="d-addr"></span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="box safe">
+            <h4><i class="fa-solid fa-triangle-exclamation" style="color:#e37400"></i> 老師的小提醒</h4>
+            <p id="d-safe"></p>
+          </div>
+          <div class="box think">
+            <h4><i class="fa-solid fa-lightbulb" style="color:var(--green)"></i> 想一想</h4>
+            <p id="d-think"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 老師設定 -->
+<div class="modal" id="teacher" onclick="if(event.target===this)closeTeacher()">
+  <div class="card tcard">
+    <div class="card-head">
+      <div class="hic" style="color:#e37400"><i class="fa-solid fa-chalkboard-user"></i></div>
+      <div><h3>老師設定</h3><span class="cat" style="background:rgba(0,0,0,.1)">替換照片網址與說明文字（存在這台電腦的瀏覽器）</span></div>
+      <div class="sp"><button class="hbtn x" style="color:#3c2a00" onclick="closeTeacher()"><i class="fa-solid fa-xmark"></i></button></div>
+    </div>
+    <div class="card-body" id="t-list"></div>
+    <div class="tfoot">
+      <button class="btn" style="color:var(--red)" onclick="resetTeacher()"><i class="fa-solid fa-rotate-left"></i>恢復預設</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="closeTeacher()">取消</button>
+        <button class="btn primary" onclick="saveTeacher()"><i class="fa-solid fa-check"></i>儲存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* =====================================================================
+   頂溪站生活圈 11 個地點
+   lat/lng ：地點位置（依 Google 地圖地點資料定位）
+   sv      ：360° 街景的觀看位置 [緯度, 經度, 面向角度]
+   photo   ：維基共享資源上可公開使用的照片（空白 = 只顯示街景）
+   ===================================================================== */
+const COMMONS = name => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(name) + '?width=1200';
+const COMMONS_PAGE = name => 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(name.replace(/ /g,'_'));
+
+const PLACES = [
+  { id:'mrt', name:'捷運頂溪站', short:'頂溪捷運站', cat:'交通', icon:'fa-train-subway', color:'#1a73e8',
+    lat:25.01382, lng:121.51551, sv:[25.01382,121.51551,0],
+    address:'新北市永和區永和路二段（中興街口）',
+    photo:'捷運頂溪站1號出入口.jpg', credit:'雪雨73／CC0', caption:'捷運頂溪站 1 號出入口',
+    desc:'頂溪站是生活圈的交通中心，屬於橘色的「中和新蘆線」。往北坐一站、穿過新店溪下方，就到臺北市的古亭站。每天有很多人在這裡搭捷運上班、上學。',
+    safe:'永和路二段車子很多，進出捷運站過馬路一定要走斑馬線，看行人號誌的小綠人。',
+    think:'你家的人坐過捷運嗎？從頂溪站出發，可以去哪些地方？' },
+
+  { id:'dingxi', name:'頂溪國小', short:'頂溪國小', cat:'學校', icon:'fa-school', color:'#188038',
+    lat:25.0152952, lng:121.5114852, sv:[25.0152952,121.5114852,0],
+    address:'新北市永和區文化路133號',
+    photo:'2016年新北市永和區頂溪國民小學01.jpg', credit:'Taiwankengo／CC BY-SA 4.0', caption:'頂溪國民小學',
+    desc:'頂溪國小在文化路133號，是頂溪生活圈西邊的學校。發生地震等災害時，學校也是附近居民的避難收容地點。',
+    safe:'上下學時間文化路上接送的車子和機車很多，要走學校前的斑馬線，聽導護老師的指揮。',
+    think:'從頂溪國小走到捷運頂溪站，你會經過哪些路？' },
+
+  { id:'wangxi', name:'網溪國小', short:'網溪國小', cat:'學校', icon:'fa-school', color:'#188038',
+    lat:25.0131925, lng:121.5200381, sv:[25.0126925,121.5195381,40],
+    address:'新北市永和區竹林路79號',
+    photo:'', credit:'', caption:'',
+    desc:'網溪國小在竹林路79號，位在頂溪生活圈的東邊，靠近新店溪。學校裡也有「永和區樂齡學習中心」，讓爺爺奶奶也能來上課學習。',
+    safe:'竹林路上公車和汽車很多，走人行道要靠內側，不要在騎樓奔跑。',
+    think:'網溪國小和頂溪國小的名字裡都有「溪」，你猜跟哪一條河有關？' },
+
+  { id:'soymilk', name:'世界豆漿大王', short:'世界豆漿大王', cat:'美食', icon:'fa-mug-hot', color:'#e8710a',
+    lat:25.0154903, lng:121.5161145, sv:[25.0154903,121.5159145,110],
+    address:'新北市永和區永和路二段284號',
+    photo:'Shi Jie Soymilk King main entrance and food samples 20240904.jpg', credit:'TonnyTW 0907P／CC0', caption:'世界豆漿大王大門與食物模型',
+    desc:'說到永和，大家就會想到「永和豆漿」！世界豆漿大王在中正橋頭，是有幾十年歷史的老店，最早是從北方來臺灣的老兵開的豆漿店。這裡有香濃的豆漿、燒餅油條和小籠包。',
+    safe:'店門口就在上中正橋的大馬路旁，車速很快，買早餐時要站在人行道內側。',
+    think:'你喜歡喝甜豆漿還是鹹豆漿？為什麼全臺灣有那麼多「永和豆漿」？' },
+
+  { id:'museum', name:'楊三郎美術館', short:'楊三郎美術館', cat:'藝術', icon:'fa-palette', color:'#12b5cb',
+    lat:25.0159318, lng:121.5167055, sv:[25.0159318,121.5167055,0],
+    address:'新北市永和區博愛街7號',
+    photo:'網溪別墅斜照.jpg', credit:'Outlookxp／CC BY-SA 4.0', caption:'美術館園區內的網溪別墅',
+    desc:'楊三郎是臺灣很有名的油畫家，美術館裡展示他不同時期的畫作。旁邊的白色木屋是他以前住的地方和畫室，還保留了「網溪別墅」的一部分，環境安靜又漂亮。',
+    safe:'博愛街是安靜的住宅巷子，參觀時要輕聲細語，也要注意進出的車輛。',
+    think:'如果你是畫家，你會想畫下頂溪生活圈的哪個地方？' },
+
+  { id:'market', name:'溪洲市場', short:'溪洲市場', cat:'市場', icon:'fa-basket-shopping', color:'#f29900',
+    lat:25.0135193, lng:121.5167281, sv:[25.0135193,121.5167281,0],
+    address:'新北市永和區勵行街42-1號（溪洲公有零售市場）',
+    photo:'', credit:'', caption:'',
+    desc:'溪洲公有零售市場是永和第一個公立市場，在地人常叫它「頂溪市場」。早上非常熱鬧，有蔬菜、水果、魚、肉和熟食，是附近居民每天買菜的地方。通常早上6點開到下午2點，星期一休市。',
+    safe:'市場早上人很多、地上有時候濕濕滑滑的，要牽好大人的手，慢慢走、不要跑。',
+    think:'到市場買菜和到超市買東西，有什麼不一樣？' },
+
+  { id:'korea', name:'中興街（韓國街）', short:'中興街(韓國街)', cat:'商圈', icon:'fa-store', color:'#d93025',
+    lat:25.0118188, lng:121.5160253, sv:[25.0118188,121.5160253,0],
+    address:'新北市永和區中興街（靠近捷運頂溪站）',
+    photo:'', credit:'', caption:'',
+    desc:'中興街在捷運頂溪站旁邊，因為有很多賣韓國衣服、韓國零食和雜貨的店，招牌上也有韓文，所以大家叫它「韓國街」，可以看到永和多元文化的特色。',
+    safe:'中興街路不寬，但汽車和機車常常經過，逛街看招牌時要靠邊走，注意後面的車子。',
+    think:'你在招牌上看得到哪些不是中文的字？猜猜看是哪一國的文字？' },
+
+  { id:'hospital', name:'永和耕莘醫院', short:'耕莘醫院', cat:'醫療', icon:'fa-hospital', color:'#c5221f',
+    lat:25.0118154, lng:121.5178975, sv:[25.0118154,121.5178975,120],
+    address:'新北市永和區中興街80號',
+    photo:'', credit:'', caption:'',
+    desc:'天主教永和耕莘醫院在中興街80號，1983年成立，是守護頂溪生活圈居民健康的醫院。生病、受傷要看醫生或打預防針，都可以到這裡。',
+    safe:'醫院門口常有救護車和接送病人的車子，經過時要讓救護車先走，不要在門口逗留。',
+    think:'聽到救護車的聲音時，路上的人和車子應該怎麼做？' },
+
+  { id:'bank', name:'臺灣銀行新永和分行', short:'臺灣銀行', cat:'金融', icon:'fa-building-columns', color:'#0f9d58',
+    lat:25.0130886, lng:121.5127588, sv:[25.0132886,121.5127588,180],
+    address:'新北市永和區仁愛路97號',
+    photo:'', credit:'', caption:'',
+    desc:'臺灣銀行新永和分行在仁愛路上，是大家存錢、領錢和辦理銀行事情的地方。小朋友也可以跟爸爸媽媽一起來開戶，把零用錢存起來。',
+    safe:'銀行門口的騎樓常停著機車，走路要小心繞開，不要碰到排氣管被燙傷。',
+    think:'把零用錢存在銀行，和放在撲滿裡有什麼不一樣？' },
+
+  { id:'stationery', name:'九乘九文具專家（永和頂溪店）', short:'九乘九文具', cat:'購物', icon:'fa-pencil', color:'#f9ab00',
+    lat:25.0109563, lng:121.5149524, sv:[25.0109563,121.5147524,100],
+    address:'新北市永和區永和路二段62號',
+    photo:'', credit:'', caption:'',
+    desc:'九乘九文具專家在永和路二段62號，從捷運頂溪站1號出口走路大約3分鐘。店裡有1到3樓，賣鉛筆、橡皮擦、彩色筆、美勞用品和書，是小朋友最喜歡逛的文具店。',
+    safe:'永和路二段的騎樓商店很多，走路要靠裡面走，過路口前要先停、看、聽。',
+    think:'如果要準備開學用品，你會列出哪些東西？大概要花多少錢？' },
+
+  { id:'night', name:'樂華夜市', short:'樂華夜市', cat:'夜市', icon:'fa-utensils', color:'#9334e6',
+    lat:25.0084156, lng:121.5117271, sv:[25.0084156,121.5117271,120],
+    address:'新北市永和區永平路',
+    photo:'2025.08.04 Lehua Night Market.jpg', credit:'人人生來平等／CC BY-SA 4.0', caption:'樂華夜市',
+    desc:'樂華夜市在永平路上，是中永和最熱鬧的夜市，有好幾百個攤位。白天是一般的街道，傍晚四、五點開始，就變成有小吃、飲料、衣服和遊戲的夜市。',
+    safe:'夜市晚上人非常多，一定要牽好大人的手，不可以自己亂跑。和家人約好走散時要在哪裡集合。',
+    think:'逛夜市時，可以怎麼做讓環境保持乾淨？' }
+];
+
+/* ===== 老師自訂（存在瀏覽器） ===== */
+const STORE_KEY = 'dingxi_map_v7';
+function loadCustom(){ try{ return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; }catch(e){ return {}; } }
+function saveCustom(obj){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(obj)); return true; }catch(e){ return false; } }
+let custom = loadCustom();
+function P(p){ const c = custom[p.id] || {}; return Object.assign({}, p, c); }
+function photoUrl(p){ if(!p.photo) return ''; return /^https?:\/\//.test(p.photo) ? p.photo : COMMONS(p.photo); }
+
+/* ===== 地圖 ===== */
+const map = L.map('map', { zoomControl:false, minZoom:14, maxZoom:19, tap:true });
+L.control.zoom({ position:'bottomright', zoomInTitle:'拉近', zoomOutTitle:'拉遠' }).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 20, subdomains:'abcd',
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> 貢獻者 &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>'
+}).addTo(map);
+map.setMaxBounds([[24.995,121.495],[25.030,121.535]]);
+
+const markers = {};
+function bubbleHTML(p){
+  return `<div class="bubble" id="b-${p.id}"><div class="pill"><span class="ic" style="background:${p.color}"><i class="fa-solid ${p.icon}"></i></span><span class="nm">${escapeHTML(p.short)}</span></div><div class="tail"></div></div>`;
+}
+PLACES.forEach(p => {
+  const m = L.marker([p.lat, p.lng], {
+    icon: L.divIcon({ className:'pin', html:bubbleHTML(p), iconSize:[0,0], iconAnchor:[0,4] }),
+    title: p.name, riseOnHover:true, keyboard:true
+  }).addTo(map);
+  m.on('click', () => openPlace(p.id));
+  markers[p.id] = m;
+});
+
+function fitAll(){
+  if(currentMode !== 'map') setMode('map');
+  map.fitBounds(L.latLngBounds(PLACES.map(p=>[p.lat,p.lng])), { padding:[70,70] });
+}
+
+/* ===== 左側清單 ===== */
+function renderList(){
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  PLACES.forEach((p,i) => {
+    const b = document.createElement('button');
+    b.className = 'item'; b.id = 'li-' + p.id;
+    b.innerHTML = `<span class="dot" style="background:${p.color}"><i class="fa-solid ${p.icon}"></i></span><span><b>${escapeHTML(p.short)}</b><small>${escapeHTML(p.cat)}</small></span><span class="num">${i+1}</span>`;
+    b.onclick = () => openPlace(p.id);
+    list.appendChild(b);
+  });
+}
+
+/* ===== 底圖切換：生活圈地圖 / Google 地圖（免金鑰官方嵌入） ===== */
+let currentMode = 'map';
+function setMode(mode, place){
+  currentMode = mode;
+  const g = document.getElementById('gframe');
+  document.getElementById('mode-map').classList.toggle('active', mode==='map');
+  document.getElementById('mode-google').classList.toggle('active', mode==='google');
+  document.getElementById('map').style.display = mode==='map' ? 'block' : 'none';
+  document.getElementById('float-search').style.display = mode==='map' ? '' : 'none';
+  g.style.display = mode==='google' ? 'block' : 'none';
+  if(mode==='google'){
+    const q = place ? `${place.lat},${place.lng}` : '25.0131,121.5155';
+    const z = place ? 18 : 16;
+    g.src = `https://maps.google.com/maps?q=${q}&z=${z}&hl=zh-TW&output=embed`;
+  } else {
+    setTimeout(()=>map.invalidateSize(), 50);
+  }
+}
+
+/* ===== 街景（免金鑰的官方嵌入網址） ===== */
+function streetViewURL(lat,lng,heading){
+  return `https://www.google.com/maps/embed?pb=!3m1!1szh-TW!5m1!1szh-TW!6m7!1m6!2m2!1d${lat}!2d${lng}!3f${heading}!4f0!5f1`;
+}
+
+/* ===== 打開地點 ===== */
+let active = null;
+function openPlace(id){
+  const base = PLACES.find(x=>x.id===id); if(!base) return;
+  const p = P(base); active = p;
+
+  document.querySelectorAll('.item').forEach(el=>el.classList.toggle('on', el.id==='li-'+id));
+  document.querySelectorAll('.bubble').forEach(el=>el.classList.toggle('on', el.id==='b-'+id));
+  Object.entries(markers).forEach(([k,m])=>{ const el=m.getElement(); if(el) el.classList.toggle('pin-on', k===id); });
+  const li = document.getElementById('li-'+id); if(li) li.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+
+  if(currentMode==='map') map.flyTo([p.lat,p.lng], Math.max(map.getZoom(),17), {duration:.6});
+  else setMode('google', p);
+
+  const head = document.getElementById('d-head');
+  head.style.background = `linear-gradient(135deg, ${p.color}, #174ea6)`;
+  document.getElementById('d-ic').innerHTML = `<i class="fa-solid ${p.icon}" style="color:${p.color}"></i>`;
+  document.getElementById('d-cat').textContent = p.cat;
+  document.getElementById('d-title').textContent = p.name;
+  document.getElementById('d-desc').textContent = p.desc;
+  document.getElementById('d-safe').textContent = p.safe;
+  document.getElementById('d-think').textContent = p.think;
+  document.getElementById('d-addr').textContent = p.address;
+
+  const url = photoUrl(p);
+  const media = document.getElementById('d-media');
+  const pane = document.getElementById('d-photo-pane');
+  const img = document.getElementById('d-photo');
+  const credit = document.getElementById('d-credit');
+  if(url){
+    pane.style.display = ''; media.classList.remove('one');
+    img.alt = p.caption || p.name;
+    img.onerror = () => { pane.style.display='none'; media.classList.add('one'); };
+    img.src = url;
+    if(/^https?:\/\//.test(p.photo)){ credit.textContent = p.credit || '照片由老師提供'; }
+    else {
+      credit.innerHTML = `${escapeHTML(p.caption||'')}　攝影：${escapeHTML(p.credit||'')}　來源：<a href="${COMMONS_PAGE(p.photo)}" target="_blank" rel="noopener">維基共享資源</a>`;
+    }
+  } else {
+    pane.style.display = 'none'; media.classList.add('one'); img.removeAttribute('src');
+  }
+
+  const [a,b,h] = p.sv;
+  document.getElementById('d-sv').src = streetViewURL(a,b,h);
+
+  const modal = document.getElementById('detail');
+  modal.classList.add('show');
+}
+function closeDetail(){
+  document.getElementById('detail').classList.remove('show');
+  document.getElementById('d-sv').src = 'about:blank';
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+}
+document.addEventListener('keydown', e => { if(e.key==='Escape'){ closeDetail(); closeTeacher(); } });
+
+/* ===== 語音朗讀（臺灣華語） ===== */
+let twVoice = null;
+function pickVoice(){
+  if(!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices();
+  twVoice = vs.find(v=>/HsiaoChen|HsiaoYu|Meijia|Yating|Hanhan/i.test(v.name))
+         || vs.find(v=>/zh[-_]TW/i.test(v.lang))
+         || vs.find(v=>/^zh/i.test(v.lang)) || null;
+}
+if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speakPlace(){
+  if(!active) return;
+  if(!('speechSynthesis' in window)){ toast('這個瀏覽器不支援語音朗讀'); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(`${active.name}。${active.desc}。老師的小提醒：${active.safe}。想一想：${active.think}`);
+  u.lang = 'zh-TW'; if(twVoice) u.voice = twVoice; u.rate = .92; u.pitch = 1.05;
+  speechSynthesis.speak(u);
+}
+
+/* ===== 老師設定 ===== */
+function openTeacher(){
+  const box = document.getElementById('t-list'); box.innerHTML = '';
+  const tip = document.createElement('div');
+  tip.className = 'box'; tip.style.fontSize = '14px';
+  tip.innerHTML = '可以貼上 <b>https://</b> 開頭的圖片網址，換成帶學生實地踏查拍的照片。照片欄留白就只顯示街景。儲存後只會保存在這台電腦的瀏覽器裡。';
+  box.appendChild(tip);
+  PLACES.forEach((base,i) => {
+    const p = P(base);
+    const f = document.createElement('div'); f.className = 'field';
+    f.innerHTML = `<b>${i+1}. ${escapeHTML(p.name)}</b>
+      <label>照片（維基共享資源檔名或 https 圖片網址）</label><input data-k="photo">
+      <label>介紹文字</label><textarea data-k="desc"></textarea>
+      <label>老師的小提醒</label><textarea data-k="safe"></textarea>
+      <label>想一想</label><input data-k="think">`;
+    f.dataset.id = p.id;
+    f.querySelectorAll('[data-k]').forEach(el => el.value = p[el.dataset.k] || '');
+    box.appendChild(f);
+  });
+  document.getElementById('teacher').classList.add('show');
+}
+function closeTeacher(){ document.getElementById('teacher').classList.remove('show'); }
+function saveTeacher(){
+  const next = {};
+  document.querySelectorAll('#t-list .field').forEach(f => {
+    const base = PLACES.find(x=>x.id===f.dataset.id); const diff = {};
+    f.querySelectorAll('[data-k]').forEach(el => { const k=el.dataset.k, v=el.value.trim(); if(v !== (base[k]||'')) diff[k]=v; });
+    if(diff.photo !== undefined && diff.photo !== base.photo){ diff.credit = diff.photo ? '照片由老師提供' : ''; }
+    if(Object.keys(diff).length) next[base.id] = diff;
+  });
+  custom = next;
+  closeTeacher();
+  toast(saveCustom(next) ? '已儲存老師的設定！' : '已套用（這個瀏覽器無法長期儲存）');
+}
+function resetTeacher(){
+  custom = {}; try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+  openTeacher(); toast('已恢復預設內容');
+}
+
+/* ===== 工具 ===== */
+function escapeHTML(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2600); }
+function toggleFull(){
+  try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }catch(e){}
+}
+
+renderList();
+fitAll();
+</script>
+</body>
+</html>
