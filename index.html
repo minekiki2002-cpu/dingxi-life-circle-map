@@ -51,6 +51,7 @@
   #map,#gframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   #gframe{display:none;background:#e5e3df}
   .leaflet-container{font-family:inherit;background:#e5e3df}
+  .soft-tiles{filter:saturate(.75) brightness(1.04)}
   .leaflet-control-zoom a{width:46px!important;height:46px!important;line-height:46px!important;font-size:24px!important}
   .leaflet-control-attribution{font-size:11px}
   .float-search{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:900;background:#fff;border-radius:999px;box-shadow:0 2px 6px rgba(60,64,67,.3);padding:9px 18px;font-weight:700;font-size:15px;color:var(--ink);display:flex;gap:8px;align-items:center;pointer-events:none;white-space:nowrap}
@@ -342,10 +343,20 @@ function photoUrl(p){ if(!p.photo) return ''; return /^https?:\/\//.test(p.photo
 /* ===== 地圖 ===== */
 const map = L.map('map', { zoomControl:false, minZoom:14, maxZoom:19, tap:true });
 L.control.zoom({ position:'bottomright', zoomInTitle:'拉近', zoomOutTitle:'拉遠' }).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-  maxZoom: 20, subdomains:'abcd',
-  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> 貢獻者 &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>'
+/* 底圖：OpenStreetMap（免金鑰、中文路名）；若載入失敗自動改用 Esri 街道圖 */
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, className:'soft-tiles',
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> 貢獻者'
 }).addTo(map);
+let tileErrors = 0;
+osm.on('tileerror', () => {
+  if(++tileErrors === 6){
+    map.removeLayer(osm);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution:'Tiles &copy; Esri'
+    }).addTo(map);
+  }
+});
 map.setMaxBounds([[24.995,121.495],[25.030,121.535]]);
 
 const markers = {};
